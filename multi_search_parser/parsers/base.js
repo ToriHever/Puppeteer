@@ -2,6 +2,7 @@ import puppeteer from 'puppeteer-extra';
 import StealthPlugin from 'puppeteer-extra-plugin-stealth';
 import { readQueries, readCookies, saveCookies, saveToCSV, saveIncompleteQueries } from '../utils/files.js';
 import { configureBrowser } from '../utils/browser.js';
+import { detectCaptcha } from '../utils/captcha.js';
 import { sleep, sleepWithPauseCheck, randomMouseMovement, waitForUserInput, selectMode } from '../utils/helpers.js';
 import { isPaused, pauseMessage } from '../utils/hotkeys.js';
 import { detectQueryIntentByKeywords } from '../utils/queryIntent.js';
@@ -134,6 +135,35 @@ export default class BaseParser {
     }));
   }
 
+  // Возвращает рабочую вкладку после ручного закрытия/падения исходной.
+  // Пользователь мог уже открыть замену и пройти в ней капчу — сначала ищем
+  // такую вкладку в том же браузере и только затем создаём новую.
+  async recoverPage(currentPage, cookies, config, { forceReplace = false } = {}) {
+    if (!this.browser?.isConnected()) {
+      throw new Error('Браузер отключён/закрыт');
+    }
+
+    if (!forceReplace && currentPage && !currentPage.isClosed()) {
+      return currentPage;
+    }
+
+    const openPages = (await this.browser.pages()).filter(
+      candidate => candidate !== currentPage && !candidate.isClosed()
+    );
+    const replacement = [...openPages].reverse().find(candidate => {
+      try {
+        const url = candidate.url();
+        return url && url !== 'about:blank';
+      } catch {
+        return false;
+      }
+    }) || openPages[openPages.length - 1] || await this.browser.newPage();
+
+    await configureBrowser(replacement, this.mode === MODES.COOKIE ? cookies : [], config);
+    console.log(`[${this.name}] ✓ Подключена живая вкладка браузера`);
+    return replacement;
+  }
+
   // Сохранение промежуточных результатов
   async saveIntermediateResults() {
     try {
@@ -189,11 +219,16 @@ export default class BaseParser {
 
       // Запускаем браузер
       const config = this.getConfig();
+      // В параллельном режиме оба окна открывались в одной точке (0,0) и Google
+      // полностью перекрывал Yandex — капчу Яндекса было не видно и не пройти.
+      // Разводим окна по половинам экрана 1920x1080: Yandex слева, Google справа.
+      const windowPosition = this.name === 'google' ? '960,0' : '0,0';
       const launchOptions = {
         headless: false,
         args: [
           '--no-sandbox',
-          '--start-maximized',
+          '--window-size=960,1040',
+          `--window-position=${windowPosition}`,
           '--disable-setuid-sandbox',
           '--disable-blink-features=AutomationControlled',
           '--disable-web-security',
@@ -227,48 +262,58 @@ export default class BaseParser {
         console.log(`${pauseMessage()}[${this.name}] └────────────────────────────────────────`);
 
         try {
-          const searchResults = await this.searchQuery(page, query);
-          
-          // Проверяем количество результатов
-          if (searchResults.length < this.minResultsThreshold) {
+          let searchResults = await this.searchQuery(page, query);
+          let manualRetries = 0;
+
+          // При повторной капче снова ждём пользователя и повторяем тот же запрос.
+          // Завершаем с малым числом результатов только когда капчи больше нет.
+          while (searchResults.length < this.minResultsThreshold) {
+            const captchaDetected = await detectCaptcha(page);
+
+            if (!captchaDetected && manualRetries > 0) {
+              console.warn(`[${this.name}] ⚠️ Результатов по-прежнему недостаточно: ${searchResults.length}`);
+              console.log('Капча не обнаружена. Пропускаем запрос и продолжаем...');
+              break;
+            }
+
+            manualRetries += 1;
             console.warn(`[${this.name}] ⚠️ ВНИМАНИЕ: Найдено только ${searchResults.length} результатов (ожидалось минимум ${this.minResultsThreshold})`);
-            console.log('Возможная причина: КАПЧА или блокировка');
-            console.log('🔓 Откройте браузер и пройдите капчу вручную');
-            
-            this.incompleteQueries.push(query);
-            
-            // Ждем действия пользователя
-            await waitForUserInput('После прохождения капчи');
-            
-            // Сохраняем обновленные куки ТОЛЬКО в режиме с куками
+            if (captchaDetected) {
+              console.log(`🔐 Обнаружена капча (ручная попытка ${manualRetries}). Пройдите её в окне браузера`);
+            } else {
+              console.log('Капча автоматически не обнаружена. Проверьте страницу: возможна блокировка или другой ответ поисковика');
+            }
+
+            if (!this.incompleteQueries.includes(query)) {
+              this.incompleteQueries.push(query);
+            }
+
+            await waitForUserInput(captchaDetected ? 'После прохождения капчи' : 'После проверки страницы');
+
+            // Пользователь мог закрыть исходную вкладку и пройти капчу в новой.
+            page = await this.recoverPage(page, cookies, config);
+
             if (this.mode === MODES.COOKIE) {
               console.log(`[${this.name}] 🍪 Сохранение обновленных куки...`);
               await saveCookies(page, paths.cookies);
             } else {
               console.log(`[${this.name}] 🕶️ Режим инкогнито: куки не сохраняются`);
             }
-            
-            // Повторяем попытку для того же запроса
-            console.log(`[${this.name}] Повторная попытка для запроса "${query}"...`);
-            const retryResults = await this.searchQuery(page, query);
-            
-            if (retryResults.length < this.minResultsThreshold) {
-              console.warn(`[${this.name}] ⚠️ Результатов по-прежнему недостаточно: ${retryResults.length}`);
-              console.log('Пропускаем запрос и продолжаем...');
-            } else {
-              console.log(`[${this.name}] ✓ Успешно получено ${retryResults.length} результатов`);
-              // Удаляем из списка неполных, если повторная попытка успешна
+
+            console.log(`[${this.name}] Повторная попытка ${manualRetries} для запроса "${query}"...`);
+            searchResults = await this.searchQuery(page, query);
+
+            if (searchResults.length >= this.minResultsThreshold) {
+              console.log(`[${this.name}] ✓ Успешно получено ${searchResults.length} результатов`);
               const index = this.incompleteQueries.indexOf(query);
-              if (index > -1) {
-                this.incompleteQueries.splice(index, 1);
-              }
+              if (index > -1) this.incompleteQueries.splice(index, 1);
             }
-            
-            this.results.push(...retryResults);
-          } else {
-            console.log(`${pauseMessage()}[${this.name}] ✓ Найдено ${searchResults.length} результатов`);
-            this.results.push(...searchResults);
           }
+
+          if (searchResults.length >= this.minResultsThreshold && manualRetries === 0) {
+            console.log(`${pauseMessage()}[${this.name}] ✓ Найдено ${searchResults.length} результатов`);
+          }
+          this.results.push(...searchResults);
 
           // Скриншот текущей выдачи — опционально (this.screenshotsEnabled)
           if (this.screenshotsEnabled) {
@@ -321,27 +366,28 @@ export default class BaseParser {
 
         } catch (error) {
           console.error(`[${this.name}] ❌ Ошибка при обработке запроса "${query}":`, error.message);
-          this.incompleteQueries.push(query);
+          if (!this.incompleteQueries.includes(query)) {
+            this.incompleteQueries.push(query);
+          }
 
-          // Страница умерла (закрылась/упала) — переиспользовать её дальше
-          // бессмысленно, все следующие запросы будут падать с той же
-          // ошибкой. Пробуем открыть новую вкладку и продолжить со
-          // следующего запроса; если браузер тоже недоступен — прекращаем.
+          // После закрытия/падения вкладки подключаем открытую пользователем
+          // замену (или создаём новую) и повторяем ТЕКУЩИЙ запрос.
           if (isFatalPageError(error) || page.isClosed()) {
-            console.warn(`[${this.name}] ⚠️ Вкладка браузера недоступна (закрыта/упала). Пробую открыть новую...`);
+            console.warn(`[${this.name}] ⚠️ Вкладка браузера недоступна. Пробую восстановить её и повторить запрос...`);
             try {
-              if (!this.browser.isConnected()) {
-                throw new Error('Браузер отключён/закрыт');
+              page = await this.recoverPage(page, cookies, config, { forceReplace: true });
+              if (this.mode === MODES.COOKIE) {
+                await saveCookies(page, paths.cookies);
               }
-              page = await this.browser.newPage();
-              await configureBrowser(page, this.mode === MODES.COOKIE ? cookies : [], config);
-              console.log(`[${this.name}] ✓ Новая вкладка открыта, продолжаю со следующего запроса`);
+              i--;
             } catch (recoveryError) {
               const remaining = queries.length - i - 1;
               console.error(`[${this.name}] ❌ Не удалось восстановить браузер: ${recoveryError.message}`);
               console.log(`[${this.name}] ⏹ Останавливаю обработку — браузер недоступен. Оставшихся запросов: ${remaining}`);
               for (let j = i + 1; j < queries.length; j++) {
-                this.incompleteQueries.push(queries[j]);
+                if (!this.incompleteQueries.includes(queries[j])) {
+                  this.incompleteQueries.push(queries[j]);
+                }
               }
               break;
             }

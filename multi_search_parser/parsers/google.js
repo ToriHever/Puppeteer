@@ -13,7 +13,7 @@ class GoogleParser extends BaseParser {
   getConfig() {
     return {
       userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36',
-      viewport: { width: 1920, height: 1080 },
+      viewport: { width: 1600, height: 800 },
       extraHeaders: {
         'Accept-Language': 'ru-RU,ru;q=0.9,en-US;q=0.8,en;q=0.7',
         'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8'
@@ -28,11 +28,25 @@ class GoogleParser extends BaseParser {
   async searchQuery(page, query) {
     const searchUrl = `https://www.google.com/search?q=${encodeURIComponent(query)}&hl=ru`;
 
-    // Переходим на страницу поиска
-    await page.goto(searchUrl, {
-      waitUntil: 'networkidle2',
-      timeout: 30000
-    });
+    // networkidle2 ненадёжен для Google: фоновые соединения могут не
+    // затихать минутами даже тогда, когда выдача уже полностью видна.
+    // Ждём DOM, а результаты отдельно дожидаемся по селекторам ниже.
+    try {
+      await page.goto(searchUrl, {
+        waitUntil: 'domcontentloaded',
+        timeout: 30000
+      });
+    } catch (error) {
+      if (!/Navigation timeout/i.test(error.message)) throw error;
+
+      // Если документ всё же отрисовался, медленные фоновые запросы не
+      // должны обнулять результаты. Продолжаем с уже видимой страницей.
+      const hasVisibleDocument = await page.evaluate(() => Boolean(
+        document.body && document.body.innerText.trim().length > 0
+      )).catch(() => false);
+      if (!hasVisibleDocument) throw error;
+      console.warn(`  [${this.name}] ⚠️ Фоновые запросы не завершились вовремя, используем уже загруженную страницу`);
+    }
 
     // Делаем несколько случайных движений мыши по странице
     const viewport = page.viewport();
