@@ -12,7 +12,9 @@
     { "key": "screenshots", "label": "Делать скриншоты выдачи", "kind": "flag", "cliFlag": "--screenshots/--no-screenshots", "required": false },
     { "key": "serpFeatures", "label": "Анализировать расширенные элементы выдачи (ИИ-обзор, картинки, видео, панель знаний)", "kind": "flag", "cliFlag": "--serp-features/--no-serp-features", "required": false },
     { "key": "aiAnswer", "label": "Раскрывать и сохранять текст ИИ-ответа", "kind": "flag", "cliFlag": "--ai-answer/--no-ai-answer", "required": false },
-    { "key": "queries", "label": "Запросы (по одному на строку)", "kind": "file", "path": "scripts/queries.txt", "required": true }
+    { "key": "queries", "label": "Запросы (по одному на строку)", "kind": "file", "path": "scripts/queries.txt", "required": true },
+    { "key": "cookiesYandex", "label": "Cookies Yandex (пусто — из общего хранилища)", "kind": "file", "path": "scripts/cookies/yandex.json", "cookieKey": "yandex.ru", "required": false },
+    { "key": "cookiesGoogle", "label": "Cookies Google (пусто — из общего хранилища)", "kind": "file", "path": "scripts/cookies/google.json", "cookieKey": "google.com", "required": false }
   ],
   "env": [],
   "outputs": [

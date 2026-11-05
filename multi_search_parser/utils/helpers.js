@@ -62,8 +62,25 @@ export async function randomMouseMovement(page, duration = 2000) {
   }
 }
 
+// --- Серийный доступ к stdin для интерактивных prompt'ов ---------------------
+// В параллельном режиме (Yandex + Google) оба парсера слушают один process.stdin:
+// без защиты один Enter или одна цифра отвечает сразу ОБОИМ prompt'ам, и один из
+// парсеров «проскакивает» ожидание без пользователя. Поэтому:
+//  - выбор режима (selectMode) один на обоих парсеров — один вопрос, один ответ
+//    (совместимо и с ручным запуском, и с автоподстановкой ответа из веб-UI);
+//  - ожидания Enter (waitForUserInput) выстраиваются в очередь по одному.
+let sharedModePromise = null;
+let inputChain = Promise.resolve();
+
 // Функция выбора режима работы
 export function selectMode() {
+  if (!sharedModePromise) {
+    sharedModePromise = promptModeOnce();
+  }
+  return sharedModePromise;
+}
+
+function promptModeOnce() {
   return new Promise((resolve) => {
     console.log('\n╔═══════════════════════════════════════════════════╗');
     console.log('║         ВЫБОР РЕЖИМА РАБОТЫ ПАРСЕРА               ║');
@@ -95,10 +112,17 @@ export function selectMode() {
 
 // Функция ожидания нажатия Enter
 export function waitForUserInput(message) {
+  const ticket = inputChain.then(() => waitForEnterOnce(message));
+  // Цепочка не должна прерываться, даже если один из prompt'ов завершился ошибкой.
+  inputChain = ticket.catch(() => {});
+  return ticket;
+}
+
+function waitForEnterOnce(message) {
   return new Promise((resolve) => {
     console.log(`\n${message}`);
     console.log('Нажмите Enter для продолжения...');
-    
+
     let resolved = false;
     const onKeypress = (str, key) => {
       if (!resolved && key.name === 'return') {
@@ -108,7 +132,7 @@ export function waitForUserInput(message) {
         resolve();
       }
     };
-    
+
     process.stdin.on('keypress', onKeypress);
   });
 }
