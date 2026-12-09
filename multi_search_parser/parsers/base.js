@@ -11,6 +11,7 @@ import { saveSerpFeaturesToCSV } from '../utils/serpFeatures.js';
 import { expandAiAnswer, takeAiScreenshot, saveAiAnswersToCSV } from '../utils/aiAnswer.js';
 import { resolveGoogleGotoLinksInResults } from '../utils/resolveGoogleRedirects.js';
 import { determinePageType } from '../utils/pageClassifier.js';
+import { createScreenshotsArchive } from '../utils/screenshotArchive.js';
 
 puppeteer.use(StealthPlugin());
 
@@ -47,6 +48,7 @@ export default class BaseParser {
     // Раскрытие ИИ-ответа (Обзор от ИИ / Нейро) + скриншот + текст в таблицу
     this.aiAnswerEnabled = !!options.aiAnswer;
     this.aiAnswerRows = [];
+    this.screenshotFiles = new Set();
   }
 
   // Метод для получения конфигурации (переопределяется в наследниках)
@@ -77,7 +79,8 @@ export default class BaseParser {
       screenshots: `./results/${this.name}/screenshots`,
       serpFeatures: `./results/${this.name}/Таблицы/serp_features.csv`,
       aiScreenshots: `./results/${this.name}/ai_screenshots`,
-      aiAnswers: `./results/${this.name}/Таблицы/ai_answers.csv`
+      aiAnswers: `./results/${this.name}/Таблицы/ai_answers.csv`,
+      archives: `./archives/${this.name}`
     };
   }
 
@@ -319,6 +322,7 @@ export default class BaseParser {
           if (this.screenshotsEnabled) {
             try {
               const shotPath = await takeSerpScreenshot(page, query, paths.screenshots);
+              this.screenshotFiles.add(shotPath);
               console.log(`${pauseMessage()}[${this.name}] 📸 Скриншот сохранён: ${shotPath}`);
             } catch (shotError) {
               console.warn(`[${this.name}] ⚠️ Не удалось сохранить скриншот: ${shotError.message}`);
@@ -345,6 +349,7 @@ export default class BaseParser {
               let shotPath = '';
               if (ai.found) {
                 shotPath = await takeAiScreenshot(page, query, paths.aiScreenshots);
+                this.screenshotFiles.add(shotPath);
                 console.log(`${pauseMessage()}[${this.name}] 🤖 ИИ-ответ раскрыт (${ai.text.length} симв.), скриншот: ${shotPath}`);
               } else {
                 console.log(`${pauseMessage()}[${this.name}] 🤖 ИИ-ответ в выдаче не найден`);
@@ -429,6 +434,15 @@ export default class BaseParser {
         await saveIncompleteQueries(this.incompleteQueries, paths.incomplete);
       } else {
         console.log(`\n[${this.name}] ✓ Все запросы обработаны успешно!`);
+      }
+
+      if (this.screenshotFiles.size > 0) {
+        try {
+          const archivePath = await createScreenshotsArchive(paths.archives, [...this.screenshotFiles]);
+          console.log(`[${this.name}] 📦 Архив скриншотов сохранён: ${archivePath}`);
+        } catch (archiveError) {
+          console.warn(`[${this.name}] ⚠️ Не удалось создать архив скриншотов: ${archiveError.message}`);
+        }
       }
 
     } catch (error) {

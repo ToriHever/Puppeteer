@@ -21,8 +21,7 @@
     { "path": "results/<engine>/Таблицы/results.csv", "kind": "csv", "description": "включает колонку Домен (распакован из google.com/goto?url=)" },
     { "path": "results/<engine>/Таблицы/serp_features.csv", "kind": "csv", "description": "только если включён анализ SERP-фич" },
     { "path": "results/<engine>/Таблицы/ai_answers.csv", "kind": "csv", "description": "только если включено раскрытие ИИ-ответа" },
-    { "path": "results/<engine>/screenshots/*.png", "kind": "image", "description": "только если включены скриншоты" },
-    { "path": "results/<engine>/ai_screenshots/*.png", "kind": "image", "description": "только если включено раскрытие ИИ-ответа" }
+    { "path": "archives/<engine>/screenshots_*.zip", "kind": "archive", "description": "обычные скриншоты и скриншоты ИИ-ответов текущего запуска" }
   ],
   "execution": {
     "headless": false,
