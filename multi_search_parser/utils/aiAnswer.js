@@ -163,10 +163,10 @@ export async function expandAiAnswer(page, engine) {
 
 /**
  * Скриншот страницы с раскрытым ИИ-ответом (отдельная папка).
- * Имя файла: "<запрос> <ДД ММ ГГГГ> ИИ.png".
+ * Имя файла: "<запрос> <ДД ММ ГГГГ> <движок> ИИ.png".
  */
-export async function takeAiScreenshot(page, query, dir) {
-  return takeSerpScreenshot(page, query, dir, ' ИИ');
+export async function takeAiScreenshot(page, query, dir, engine) {
+  return takeSerpScreenshot(page, query, dir, { engine, suffix: ' ИИ' });
 }
 
 function escapeCSV(value) {

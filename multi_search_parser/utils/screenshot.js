@@ -26,14 +26,16 @@ function ensureDir(dir) {
 
 /**
  * Делает полный скриншот текущей страницы выдачи и сохраняет его в
- * отдельную папку скриншотов. Имя файла: "<запрос> <ДД ММ ГГГГ>.png".
+ * отдельную папку скриншотов. Имя файла: "<запрос> <ДД ММ ГГГГ>[ <движок>][ <добавка>].png".
  * @param {import('puppeteer').Page} page
  * @param {string} query - запрос, по которому получена текущая выдача
  * @param {string} screenshotsDir - папка для скриншотов
- * @param {string} [suffix] - необязательная добавка к имени файла (например, ' ИИ')
+ * @param {object} [options]
+ * @param {string} [options.engine] - тег поисковика в имени файла (например, 'google'/'yandex')
+ * @param {string} [options.suffix] - добавка в конец имени (например, ' ИИ')
  * @returns {Promise<string>} путь к сохранённому файлу
  */
-export async function takeSerpScreenshot(page, query, screenshotsDir, suffix = '') {
+export async function takeSerpScreenshot(page, query, screenshotsDir, { engine = '', suffix = '' } = {}) {
   ensureDir(screenshotsDir);
 
   // Прокручиваем страницу до конца — часть блоков SERP дорисовывается
@@ -58,7 +60,7 @@ export async function takeSerpScreenshot(page, query, screenshotsDir, suffix = '
   await page.evaluate(() => window.scrollTo(0, 0));
   await new Promise((r) => setTimeout(r, 300));
 
-  const label = `${sanitizeForFilename(query)} ${formatDateDDMMYYYY()}${suffix}`;
+  const label = `${sanitizeForFilename(query)} ${formatDateDDMMYYYY()}${engine ? ` ${engine}` : ''}${suffix}`;
   const filePath = path.join(screenshotsDir, `${label}.png`);
   await page.screenshot({ path: filePath, fullPage: true });
   return filePath;

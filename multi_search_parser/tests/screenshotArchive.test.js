@@ -41,8 +41,8 @@ test('archives current screenshots with UTF-8 names and source folders', async (
   await writeFile(regularPath, Buffer.from([0, 1, 2, 3, 255]));
   await writeFile(aiPath, 'ai screenshot');
 
-  const archivePath = await createScreenshotsArchive(path.join(root, 'archives'), [regularPath, aiPath, regularPath]);
-  assert.match(path.basename(archivePath), /^screenshots_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/);
+  const archivePath = await createScreenshotsArchive(path.join(root, 'archives'), [regularPath, aiPath, regularPath], 'google');
+  assert.match(path.basename(archivePath), /^screenshots_google_\d{4}-\d{2}-\d{2}_\d{2}-\d{2}-\d{2}\.zip$/);
 
   const entries = await readZipEntries(archivePath);
   assert.deepEqual([...entries.keys()].sort(), [

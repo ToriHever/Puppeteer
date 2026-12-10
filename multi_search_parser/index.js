@@ -101,7 +101,7 @@ function parseSerpFeaturesArg() {
 function selectSerpFeaturesOption() {
   return new Promise((resolve) => {
     console.log('\n🧩 Анализировать расширенные элементы выдачи (ИИ-обзор, картинки, видео, боковая панель, похожие вопросы)?');
-    console.log('   (сохраняются в results/<движок>/Таблицы/serp_features.csv)');
+    console.log('   (сохраняются в results/<движок>/Таблицы/serp_features_<движок>.csv)');
     console.log('1. Да');
     console.log('2. Нет\n');
     console.log('Выберите (1 или 2): ');
@@ -133,7 +133,7 @@ function parseAiAnswerArg() {
 function selectAiAnswerOption() {
   return new Promise((resolve) => {
     console.log('\n🤖 Раскрывать ИИ-ответ (Обзор от ИИ / Нейро), скринить и сохранять текст?');
-    console.log('   (текст: results/<движок>/Таблицы/ai_answers.csv, скриншоты: results/<движок>/ai_screenshots/)');
+    console.log('   (текст: results/<движок>/Таблицы/ai_answers_<движок>.csv, скриншоты: results/<движок>/ai_screenshots/)');
     console.log('1. Да');
     console.log('2. Нет\n');
     console.log('Выберите (1 или 2): ');

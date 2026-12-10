@@ -84,13 +84,13 @@ function buildZip(entries) {
   return Buffer.concat([...localParts, centralDirectory, end]);
 }
 
-async function writeUniqueArchive(directory, data) {
+async function writeUniqueArchive(directory, data, namePrefix) {
   await mkdir(directory, { recursive: true });
   const timestamp = archiveTimestamp(new Date());
 
   for (let index = 0; ; index++) {
     const suffix = index === 0 ? '' : `_${index}`;
-    const archivePath = path.join(directory, `screenshots_${timestamp}${suffix}.zip`);
+    const archivePath = path.join(directory, `${namePrefix}${timestamp}${suffix}.zip`);
     try {
       await writeFile(archivePath, data, { flag: 'wx' });
       return archivePath;
@@ -100,7 +100,7 @@ async function writeUniqueArchive(directory, data) {
   }
 }
 
-export async function createScreenshotsArchive(directory, screenshotFiles) {
+export async function createScreenshotsArchive(directory, screenshotFiles, engine = '') {
   const uniqueFiles = [...new Set(screenshotFiles)];
   if (uniqueFiles.length === 0) return null;
 
@@ -113,5 +113,5 @@ export async function createScreenshotsArchive(directory, screenshotFiles) {
     });
   }
 
-  return writeUniqueArchive(directory, buildZip(entries));
+  return writeUniqueArchive(directory, buildZip(entries), engine ? `screenshots_${engine}_` : 'screenshots_');
 }

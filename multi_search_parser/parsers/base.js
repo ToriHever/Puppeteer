@@ -72,14 +72,14 @@ export default class BaseParser {
     return {
       queries: './scripts/queries.txt',
       cookies: `./scripts/cookies/${this.name}.json`,
-      results: `./results/${this.name}/Таблицы/results.csv`,
-      incomplete: `./results/${this.name}/incomplete_queries.txt`,
-      intermediateResults: `./results/${this.name}/Таблицы/results_intermediate.csv`,
-      intermediateIncomplete: `./results/${this.name}/incomplete_queries_intermediate.txt`,
+      results: `./results/${this.name}/Таблицы/results_${this.name}.csv`,
+      incomplete: `./results/${this.name}/incomplete_queries_${this.name}.txt`,
+      intermediateResults: `./results/${this.name}/Таблицы/results_${this.name}_intermediate.csv`,
+      intermediateIncomplete: `./results/${this.name}/incomplete_queries_${this.name}_intermediate.txt`,
       screenshots: `./results/${this.name}/screenshots`,
-      serpFeatures: `./results/${this.name}/Таблицы/serp_features.csv`,
+      serpFeatures: `./results/${this.name}/Таблицы/serp_features_${this.name}.csv`,
       aiScreenshots: `./results/${this.name}/ai_screenshots`,
-      aiAnswers: `./results/${this.name}/Таблицы/ai_answers.csv`,
+      aiAnswers: `./results/${this.name}/Таблицы/ai_answers_${this.name}.csv`,
       archives: `./archives/${this.name}`
     };
   }
@@ -321,7 +321,7 @@ export default class BaseParser {
           // Скриншот текущей выдачи — опционально (this.screenshotsEnabled)
           if (this.screenshotsEnabled) {
             try {
-              const shotPath = await takeSerpScreenshot(page, query, paths.screenshots);
+              const shotPath = await takeSerpScreenshot(page, query, paths.screenshots, { engine: this.name });
               this.screenshotFiles.add(shotPath);
               console.log(`${pauseMessage()}[${this.name}] 📸 Скриншот сохранён: ${shotPath}`);
             } catch (shotError) {
@@ -348,7 +348,7 @@ export default class BaseParser {
               const ai = await expandAiAnswer(page, this.name);
               let shotPath = '';
               if (ai.found) {
-                shotPath = await takeAiScreenshot(page, query, paths.aiScreenshots);
+                shotPath = await takeAiScreenshot(page, query, paths.aiScreenshots, this.name);
                 this.screenshotFiles.add(shotPath);
                 console.log(`${pauseMessage()}[${this.name}] 🤖 ИИ-ответ раскрыт (${ai.text.length} симв.), скриншот: ${shotPath}`);
               } else {
@@ -438,7 +438,7 @@ export default class BaseParser {
 
       if (this.screenshotFiles.size > 0) {
         try {
-          const archivePath = await createScreenshotsArchive(paths.archives, [...this.screenshotFiles]);
+          const archivePath = await createScreenshotsArchive(paths.archives, [...this.screenshotFiles], this.name);
           console.log(`[${this.name}] 📦 Архив скриншотов сохранён: ${archivePath}`);
         } catch (archiveError) {
           console.warn(`[${this.name}] ⚠️ Не удалось создать архив скриншотов: ${archiveError.message}`);
